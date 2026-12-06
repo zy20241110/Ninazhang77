@@ -1,0 +1,77 @@
+# PAPER TRADING ONLY - simulated money. No wallet, no signing, no real swaps. Jupiter is used for quotes only.
+starting_equity_usd: 1000.0
+
+paths:
+  state: state/state.json
+  trades_csv: logs/trades_log.csv
+  trades_jsonl: logs/trades_log.jsonl
+  equity_csv: logs/equity_curve.csv
+  equity_png: logs/equity_curve.png
+
+apis:
+  dexscreener: https://api.dexscreener.com
+  rugcheck: https://api.rugcheck.xyz
+  jupiter_quote: https://lite-api.jup.ag/swap/v1/quote
+  jupiter_quote_fallback: https://quote-api.jup.ag/v6/quote
+  timeout_s: 20
+  retries: 3
+
+scanner:
+  max_pair_age_hours: 24          # "newly created" = pair younger than this
+  min_liquidity_usd: 5000         # pre-filter (rug checker has a stricter minimum)
+  min_volume_h1_usd: 5000
+  # min_volume_m5_usd: 1500         # previous
+  min_volume_m5_usd: 800
+  # spike_ratio_5m: 3.0             # previous; (5m volume x12) / prior hourly baseline
+  spike_ratio_5m: 2.0             # (5m volume x12) / prior hourly baseline
+  # spike_ratio_1h: 3.0             # previous; 1h volume / avg hourly volume of previous 5h (older pairs)
+  spike_ratio_1h: 2.0             # 1h volume / avg hourly volume of previous 5h (older pairs)
+  baseline_floor_usd_per_h: 500   # avoids divide-by-~zero on brand-new pairs
+  min_buy_ratio: 0.50             # buys / (buys+sells) over the last hour
+  max_flagged_per_cycle: 8
+  reject_cooldown_hours: 3        # don't re-check a rejected token for this long
+  traded_cooldown_hours: 24       # don't re-open a token after a close for this long
+  # Quote mints we accept as the pair's quote side
+  quote_symbols: [SOL, USDC, USDT]
+
+rug_check:
+  # min_liquidity_usd: 15000        # previous
+  min_liquidity_usd: 8000
+  require_mint_authority_revoked: true   # FATAL: kept strict
+  require_freeze_authority_revoked: true # FATAL: kept strict
+  # min_lp_locked_pct: 80           # previous
+  min_lp_locked_pct: 50           # LP locked or burned (RugCheck lpLockedPct)
+  bonding_curve_market_types: [pump_fun, meteora_dbc, moonshot]  # no LP token exists; treated as N/A
+  # max_top1_holder_pct: 20         # previous; after excluding pool/AMM/known accounts
+  max_top1_holder_pct: 30         # after excluding pool/AMM/known accounts
+  # max_top10_holder_pct: 50        # previous
+  max_top10_holder_pct: 65
+  # max_insider_holder_pct: 25      # previous
+  max_insider_holder_pct: 35
+  # max_transfer_fee_pct: 3         # previous; token-2022 transfer fee = built-in sell tax
+  max_transfer_fee_pct: 5         # token-2022 transfer fee = built-in sell tax
+  # max_rugcheck_score_normalised: 30   # previous; RugCheck: 0 = safest, 100 = riskiest
+  max_rugcheck_score_normalised: 60   # RugCheck: 0 = safest, 100 = riskiest
+  reject_on_danger_risks: true    # FATAL: kept strict; any RugCheck risk with level "danger"
+  roundtrip_test_usd: 50          # Jupiter quote buy->sell round trip (honeypot / hidden tax proxy)
+  # max_roundtrip_loss_pct: 10      # previous
+  max_roundtrip_loss_pct: 15      # no-sell-route / honeypot still rejects
+  fail_closed: true               # if RugCheck is unreachable -> reject
+
+sizing:
+  risk_per_trade_pct: 1.0         # risk 1% of CURRENT equity if the stop-loss is hit
+  max_position_pct: 5.0           # cap per trade, % of current equity
+  max_total_exposure_pct: 30.0    # cap on all open positions, % of current equity
+  max_open_positions: 6
+  min_position_usd: 10
+  max_pct_of_pool_liquidity: 1.0  # never size above 1% of pool liquidity
+
+execution:
+  max_slippage_pct: 2.0           # skip entry if quoted price impact is above this
+  max_entry_cost_vs_mid_pct: 5.0  # sanity: |quoted fill vs DexScreener mid| (includes pool fees; catches stale prices)
+  quote_slippage_bps: 100
+  sim_fee_usd_per_tx: 0.05        # simulated network/priority fee per open and per close
+  take_profit_pct: 50
+  stop_loss_pct: 25
+  time_stop_minutes: 360
+  max_close_failures_before_writeoff: 3   # sell not quotable N cycles in a row -> write off at $0
