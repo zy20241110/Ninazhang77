@@ -1,0 +1,15 @@
+# Local virtual environments
+venv/
+.venv/
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Paper-trader runtime output
+state/
+logs/
+.run.lock
+*.tmp
